@@ -1,0 +1,54 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "@openzeppelin/contracts-upgradeable/access/OwnableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/utils/PausableUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/Initializable.sol";
+import "@openzeppelin/contracts-upgradeable/proxy/utils/UUPSUpgradeable.sol";
+import "@openzeppelin/contracts-upgradeable/utils/ReentrancyGuardUpgradeable.sol";
+import "./alphaOmega.sol";
+
+contract BulkOperations is Initializable, OwnableUpgradeable, PausableUpgradeable, UUPSUpgradeable, ReentrancyGuardUpgradeable {
+    AlphaOmegaCoin public aoc;
+
+    event BulkTransfer(address indexed sender, address[] recipients, uint256[] amounts);
+    event BulkDistributionRequested(string date, uint256 count);
+
+    function _authorizeUpgrade(address newImplementation) internal override onlyOwner{}
+
+    /// @custom:oz-upgrades-unsafe-allow constructor
+    constructor() {
+    _disableInitializers();
+    }
+
+    function initialize(address aocAddress) public initializer {
+        require(aocAddress != address(0), "Invalid token address");
+        aoc = AlphaOmegaCoin(aocAddress);
+        __Ownable_init(msg.sender);
+        __Pausable_init();
+        __ReentrancyGuard_init();
+    }
+
+    function bulkTransfer(address[] calldata recipients, uint256[] calldata amounts) external onlyOwner whenNotPaused nonReentrant {
+        require(recipients.length == amounts.length, "AOC: Mismatched arrays");
+        require(recipients.length > 0, "AOC: Empty arrays");
+        uint256 totalAmount;
+        for (uint256 i = 0; i < amounts.length; i++) {
+            require(recipients[i] != address(0), "AOC: Invalid recipient");
+            require(amounts[i] > 0, "AOC: Zero amount");
+            totalAmount += amounts[i];
+        }
+        require(aoc.balanceOf(msg.sender) >= totalAmount, "AOC: Insufficient balance");
+        require(aoc.allowance(msg.sender, address(this)) >= totalAmount, "AOC:Insufficient allowance");
+        
+        for (uint256 i = 0; i < recipients.length; i++) {
+            require(aoc.transferFrom(msg.sender, recipients[i], amounts[i]), "AOC: Transfer failed");
+        }
+        emit BulkTransfer(msg.sender, recipients, amounts);
+    }
+
+    function bulkDistribution(string calldata date, uint256 count) external onlyOwner whenNotPaused {
+        require(count > 0, "AOC: Invalid count");
+        emit BulkDistributionRequested(date, count);
+    }
+}
